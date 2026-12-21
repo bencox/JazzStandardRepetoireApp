@@ -1,6 +1,6 @@
 // Service worker: lets Repertoire open offline and update itself.
 // When you change any file, bump VERSION so phones fetch the new copy.
-const VERSION = 'repertoire-1.0.2';
+const VERSION = 'repertoire-1.0.3';
 const FILES = ['./', './index.html', './app.js', './tunes.js', './jspdf.umd.min.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo.svg'];
 

@@ -180,6 +180,21 @@ function b64urlDecode(s) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder().decode(bytes);
 }
+// Share codes, version 2: packed bytes instead of text, about half the length.
+//   version(2) · my id (8 bytes) · day · instrument · name · Known · Half known · custom tunes · friends I have
+// Library tunes are sent as their position in tunes.js, as gaps between sorted positions.
+// Version 1 links (the older, longer JSON ones) are still accepted.
+const KEYCODES = KEY_OPTIONS.map((x) => x[0]);
+function bytesToB64url(bytes) {
+  let bin = ''; bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  const bin = atob(s); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 function makeShareCode() {
   const k = [], h = [], c = [];
   S.tunes.forEach((x) => {
@@ -188,17 +203,54 @@ function makeShareCode() {
     if (idx !== undefined) (x.list === 'known' ? k : h).push(idx);
     else c.push([x.t, x.c || '', x.k || '', x.list === 'known' ? 1 : 0]);
   });
-  const payload = { a: 'rep', v: 1, i: S.me.id, n: S.me.name, p: S.me.inst, d: Date.now(), r: S.friends.map((f) => f.id).slice(0, 80), k: k.map((n) => n.toString(36)).join('.'), h: h.map((n) => n.toString(36)).join('.'), c };
-  return b64urlEncode(JSON.stringify(payload));
+  const out = [];
+  const u8 = (n) => out.push(n & 255);
+  const vint = (n) => { n = Math.max(0, Math.floor(n)); while (n >= 128) { out.push((n & 127) | 128); n = Math.floor(n / 128); } out.push(n); };
+  const text = (s, max) => { const b = new TextEncoder().encode(String(s || '').slice(0, max)); vint(b.length); b.forEach(u8); };
+  const hexBytes = (hex, n) => { for (let i = 0; i < n; i++) u8(parseInt(String(hex).slice(i * 2, i * 2 + 2), 16) || 0); };
+  const list = (arr) => { arr.sort((a, b) => a - b); vint(arr.length); let prev = -1; arr.forEach((n) => { vint(n - prev - 1); prev = n; }); };
+  u8(2);
+  hexBytes(S.me.id, 8);
+  vint(Date.now() / 86400000);
+  const ii = INSTRUMENTS.findIndex((x) => x[0] === S.me.inst);
+  u8(ii < 0 ? 255 : ii); if (ii < 0) text(S.me.inst, 60);
+  text(S.me.name, 80);
+  list(k); list(h);
+  vint(c.length);
+  c.forEach(([title, comp, key, known]) => { u8(known); const ki = KEYCODES.indexOf(key); u8(ki < 0 ? 255 : ki); text(title, 120); text(comp, 120); });
+  const r = S.friends.slice(0, 80); vint(r.length); r.forEach((f) => hexBytes(f.id, 3));
+  return bytesToB64url(out);
 }
-const shareLink = () => APP_URL + '#add=' + makeShareCode();
+const shareLink = () => APP_URL + '#f=' + makeShareCode();
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-function parseShare(text) {
-  const s = String(text || '').trim();
-  const m = /#add=([A-Za-z0-9_-]+)/.exec(s);
-  const code = m ? m[1] : (/^[A-Za-z0-9_-]{10,}$/.test(s) ? s : null);
-  if (!code) return null;
+function parseV2(bytes) {
+  let i = 0;
+  const u8 = () => { if (i >= bytes.length) throw new Error('short'); return bytes[i++]; };
+  const vint = () => { let n = 0, mul = 1, b; do { b = u8(); n += (b & 127) * mul; mul *= 128; if (mul > 2 ** 35) throw new Error('bad'); } while (b & 128); return n; };
+  const text = (max) => { const len = vint(); if (len > 400) throw new Error('long'); const s = new TextDecoder().decode(bytes.slice(i, i + len)); if (i + len > bytes.length) throw new Error('short'); i += len; return s.slice(0, max); };
+  const hex = (n) => { let s = ''; for (let j = 0; j < n; j++) s += u8().toString(16).padStart(2, '0'); return s; };
+  if (u8() !== 2) return null;
+  const id = hex(8);
+  const day = vint();
+  const ii = u8(); const inst = ii === 255 ? text(60) : (INSTRUMENTS[ii] || ['Unknown'])[0];
+  const name = text(80);
+  const list = () => { const n = vint(); if (n > 3000) throw new Error('many'); const a = []; let prev = -1; for (let j = 0; j < n; j++) { prev = prev + vint() + 1; a.push(prev); } return a; };
+  const k = list(), h = list();
+  const tunes = [];
+  k.filter((n) => LIB[n]).forEach((n) => tunes.push({ t: LIB[n].t, c: LIB[n].c, k: LIB[n].k, list: 'known' }));
+  h.filter((n) => LIB[n]).forEach((n) => tunes.push({ t: LIB[n].t, c: LIB[n].c, k: LIB[n].k, list: 'half' }));
+  const nc = vint(); if (nc > 1000) throw new Error('many');
+  for (let j = 0; j < nc; j++) {
+    const known = u8(); const ki = u8(); const title = text(120); const comp = text(120);
+    if (title) tunes.push({ t: title, c: comp, k: KEYCODES[ki] || '', list: known ? 'known' : 'half', custom: true });
+  }
+  const nr = vint(); if (nr > 500) throw new Error('many');
+  const mine = S.me.id.slice(0, 6); let hasMe = false;
+  for (let j = 0; j < nr; j++) if (hex(3) === mine) hasMe = true;
+  return { id, name: name || 'Unnamed player', inst, updated: day * 86400000, tunes, hasMe };
+}
+function parseV1(code) {
   let p;
   try { p = JSON.parse(b64urlDecode(code)); } catch { return null; }
   if (!p || p.a !== 'rep' || p.v !== 1 || typeof p.i !== 'string') return null;
@@ -212,11 +264,26 @@ function parseShare(text) {
   const hasMe = Array.isArray(p.r) && p.r.some((x) => x === S.me.id);
   return { id: str(p.i, 32), name: str(p.n, 80) || 'Unnamed player', inst: str(p.p, 60), updated: Number(p.d) || Date.now(), tunes, hasMe };
 }
+const SHARE_RE = /#(?:f|add)=([A-Za-z0-9_-]+)/;
+function shareCodeFrom(text) {
+  const s = String(text || '').trim();
+  const m = SHARE_RE.exec(s);
+  return m ? m[1] : (/^[A-Za-z0-9_-]{10,}$/.test(s) ? s : null);
+}
+function parseShare(text) {
+  const code = shareCodeFrom(text);
+  if (!code) return null;
+  try {
+    const bytes = b64urlToBytes(code);
+    if (bytes[0] === 2) return parseV2(bytes);
+  } catch { return null; }
+  return parseV1(code);
+}
 
 async function shareMyLists() {
   if (!S.me.name) { toast('Add your name in Settings first'); return; }
   const link = shareLink();
-  const text = `My jazz repertoire (${S.me.name}, ${S.me.inst}). Open this link to add me in Repertoire, or copy it into Friends › Add a friend:`;
+  const text = `${S.me.name}'s tunes on Repertoire:`;
   if (navigator.share) {
     try { await navigator.share({ title: 'My repertoire', text, url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -232,7 +299,7 @@ async function copyText(t, msg) {
 }
 
 function checkHash() {
-  const m = /#add=([A-Za-z0-9_-]+)/.exec(location.hash);
+  const m = SHARE_RE.exec(location.hash);
   if (!m) return;
   const data = parseShare(location.hash);
   history.replaceState(null, '', APP_URL);
@@ -261,7 +328,7 @@ async function sendTo(id) {
   const f = S.friends.find((x) => x.id === id);
   if (!f) return;
   const link = shareLink();
-  const text = `Hi ${f.name.split(' ')[0]}, here are my tunes for Repertoire so you have me too. Open the link (iPhone: copy it, then paste it into Repertoire › Friends › Add friend):`;
+  const text = `Hi ${f.name.split(' ')[0]}, here are my tunes back:`;
   let done = false;
   if (navigator.share) {
     try { await navigator.share({ title: 'My repertoire', text, url: link }); done = true; }
@@ -820,7 +887,7 @@ const ACT = {
   },
   shareMine: () => shareMyLists(),
   iosCopy: async () => {
-    await copyText(APP_URL + '#add=' + (ui.importCode || ''), 'Link copied. Now open Repertoire from your home screen.');
+    await copyText(APP_URL + '#f=' + (ui.importCode || ''), 'Link copied. Now open Repertoire from your home screen.');
     const b = document.querySelector('[data-act=iosCopy]'); if (b) b.textContent = '✓ Copied: now open the app';
   },
   iosHere: () => { ui.iosHelp = false; renderSheet(); if (S.me.name) go('import'); },
@@ -851,7 +918,7 @@ const ACT = {
     if (ui.importData && !ui.iosHelp) go('import');
   },
   cancelImport: () => { ui.importData = null; go('lists'); },
-  copyImport: () => copyText(APP_URL + '#add=' + (ui.importCode || ''), 'Link copied'),
+  copyImport: () => copyText(APP_URL + '#f=' + (ui.importCode || ''), 'Link copied'),
   removeFriend: (d) => {
     const f = S.friends.find((x) => x.id === d.id);
     if (!f || !confirm(`Remove ${f.name}? You can add them again from a new link.`)) return;
