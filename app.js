@@ -110,7 +110,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 const ui = {
   screen: S.me.name ? 'lists' : 'welcome', params: {}, stack: [],
   tab: Math.max(0, LISTS.findIndex((l) => l.key === S.prefs.home)),
-  q: '', sheet: null, gig: [], pdf: { known: true, half: true, asp: false }, draft: null, importData: null,
+  q: '', sheet: null, gig: [], friendsTab: 'friends', sendBack: null, tour: null, pdf: { known: true, half: true, asp: false }, draft: null, importData: null,
 };
 
 const semis = () => (S.prefs.transpose ? semisFor(S.me.inst) : 0);
@@ -150,7 +150,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2200);
 }
 
-const MAIN = ['lists', 'menu', 'welcome'];
+const MAIN = ['lists', 'menu', 'welcome', 'friends'];
 function go(screen, params = {}) {
   if (!MAIN.includes(screen)) { ui.stack.push({ screen: ui.screen, params: ui.params }); history.pushState({ d: ui.stack.length }, ''); }
   else ui.stack = [];
@@ -188,7 +188,7 @@ function makeShareCode() {
     if (idx !== undefined) (x.list === 'known' ? k : h).push(idx);
     else c.push([x.t, x.c || '', x.k || '', x.list === 'known' ? 1 : 0]);
   });
-  const payload = { a: 'rep', v: 1, i: S.me.id, n: S.me.name, p: S.me.inst, d: Date.now(), k: k.map((n) => n.toString(36)).join('.'), h: h.map((n) => n.toString(36)).join('.'), c };
+  const payload = { a: 'rep', v: 1, i: S.me.id, n: S.me.name, p: S.me.inst, d: Date.now(), r: S.friends.map((f) => f.id).slice(0, 80), k: k.map((n) => n.toString(36)).join('.'), h: h.map((n) => n.toString(36)).join('.'), c };
   return b64urlEncode(JSON.stringify(payload));
 }
 const shareLink = () => APP_URL + '#add=' + makeShareCode();
@@ -209,7 +209,8 @@ function parseShare(text) {
   (Array.isArray(p.c) ? p.c.slice(0, 1000) : []).forEach((x) => {
     if (Array.isArray(x) && str(x[0], 120)) tunes.push({ t: str(x[0], 120), c: str(x[1], 120), k: str(x[2], 4), list: x[3] ? 'known' : 'half', custom: true });
   });
-  return { id: str(p.i, 32), name: str(p.n, 80) || 'Unnamed player', inst: str(p.p, 60), updated: Number(p.d) || Date.now(), tunes };
+  const hasMe = Array.isArray(p.r) && p.r.some((x) => x === S.me.id);
+  return { id: str(p.i, 32), name: str(p.n, 80) || 'Unnamed player', inst: str(p.p, 60), updated: Number(p.d) || Date.now(), tunes, hasMe };
 }
 
 async function shareMyLists() {
@@ -238,19 +239,37 @@ function checkHash() {
   if (!data) { toast('That link didn\'t work. Ask for it again.'); return; }
   ui.importData = data; ui.importCode = m[1];
   if (IS_IOS && !isStandalone() && data.id !== S.me.id) { ui.iosHelp = true; renderSheet(); return; }
-  if (!S.me.name) return; // finish welcome first, then show the import
+  if (!S.me.name || ui.tour !== null) return; // finish welcome / tour first, then show the import
   go('import');
 }
 window.addEventListener('hashchange', checkHash);
 
 function addFriend(data) {
-  if (data.id === S.me.id) { toast('That\'s your own link'); return false; }
-  const existing = S.friends.find((f) => f.id === data.id);
-  if (existing) Object.assign(existing, data, { received: Date.now() });
-  else S.friends.push({ ...data, received: Date.now() });
+  if (data.id === S.me.id) { toast('That\'s your own link'); return null; }
+  const { hasMe, ...rest } = data;
+  let f = S.friends.find((x) => x.id === data.id);
+  const isNew = !f;
+  if (f) Object.assign(f, rest, { received: Date.now() });
+  else { f = { ...rest, received: Date.now(), sentAt: null }; S.friends.push(f); }
+  if (hasMe && !f.sentAt) f.sentAt = data.updated;
   save();
-  toast(existing ? `Updated ${data.name}'s lists` : `Added ${data.name}`);
-  return true;
+  return { f, isNew, hasMe };
+}
+
+// Send my lists to one particular friend (so it's reciprocal) and remember that I did.
+async function sendTo(id) {
+  const f = S.friends.find((x) => x.id === id);
+  if (!f) return;
+  const link = shareLink();
+  const text = `Hi ${f.name.split(' ')[0]}, here are my tunes for Repertoire so you have me too. Open the link (iPhone: copy it, then paste it into Repertoire › Friends › Add friend):`;
+  let done = false;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'My repertoire', text, url: link }); done = true; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  if (!done) { await copyText(text + '\n' + link, `Copied. Paste it into WhatsApp to ${f.name.split(' ')[0]}.`); done = true; }
+  f.sentAt = Date.now(); save();
+  ui.sendBack = null; render();
 }
 
 // ---------------------------------------------------------------- files: backup and PDF
@@ -378,7 +397,7 @@ const SCREENS = {};
 
 SCREENS.welcome = () => `<div class="scroll">
   <div style="height:28px"></div>
-  <span class="wordmark">REPERTOIRE</span>
+  <span class="wordmark row" style="gap:8px"><img src="logo.svg" alt="" width="17" height="28">REPERTOIRE</span>
   <h1 style="font-size:32px;line-height:1.1">Know what the band knows.</h1>
   <p class="p">Keep the tunes you know, half know and want to learn, and compare them with your bandmates. Everything stays on this phone: there's no account and nothing is uploaded.</p>
   <label class="f">Your name<input class="in" id="wName" autocomplete="name" maxlength="80" placeholder="e.g. Alex"></label>
@@ -392,7 +411,7 @@ SCREENS.lists = () => {
   const cur = LISTS[ui.tab];
   const count = S.tunes.filter((x) => x.list === cur.key).length;
   return `<div class="lhead">
-    <div class="row between"><span class="wordmark">REPERTOIRE</span><button data-act="nav" data-s="settings" aria-label="Settings">${avatar(S.me.name, '#2A2D38', 36, 'var(--text)')}</button></div>
+    <div class="row between"><span class="wordmark row" style="gap:8px"><img src="logo.svg" alt="" width="17" height="28">REPERTOIRE</span><button data-act="nav" data-s="settings" aria-label="Settings">${avatar(S.me.name, '#2A2D38', 36, 'var(--text)')}</button></div>
     <div class="row between" style="align-items:flex-end">
       <div class="grow" style="display:flex;flex-direction:column;gap:4px"><h1 id="lt" style="font-size:34px">${esc(cur.title)}</h1><p class="small" id="ls" style="font-size:14px">${esc(cur.sub)} · ${count} ${count === 1 ? 'tune' : 'tunes'}</p></div>
       <button class="btn small" data-act="nav" data-s="explore">${icon('plus', 16, 2.4)}Add tune</button>
@@ -450,30 +469,59 @@ SCREENS.menu = () => {
   <h1 style="margin:0 4px">Menu</h1>
   <button class="row" data-act="nav" data-s="settings" style="padding:16px;border-radius:18px;background:var(--surface);gap:14px;text-align:left">${avatar(S.me.name, 'var(--acc)', 48)}<span class="grow" style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">${esc(S.me.name || 'You')}</span><span class="small">${esc(S.me.inst)}</span><span class="small">${n('known')} known · ${n('half')} half · ${n('asp')} aspirational</span></span></button>
   <div class="card">
-    ${mrow('share', 'Share my lists', 'Send your Known and Half known lists on WhatsApp', 'shareMine')}
-    ${mrow('friends', 'Friends', S.friends.length ? `${S.friends.length} saved` : 'Add a bandmate from their link', 'nav', 'data-s="friends"')}
     ${mrow('search', 'Explore', `Search ${LIB.length} tunes and add them`, 'nav', 'data-s="explore"')}
-    ${mrow('gig', 'Gig planner', 'Find tunes everyone on the gig knows', 'nav', 'data-s="gig"')}
     ${mrow('plus', 'Add a custom tune', 'Originals and anything not in the library', 'nav', 'data-s="custom"')}
-    ${mrow('pdf', 'Print or save as PDF', 'Your lists as a printable PDF', 'nav', 'data-s="pdf"')}
+  </div>
+  <div class="card">
     ${mrow('backup', 'Back up and restore', stale ? (S.lastBackup ? `Last backup ${ago(S.lastBackup)}: time for another` : 'Not backed up yet') : `Last backup ${ago(S.lastBackup)}`, 'nav', 'data-s="backup"')}
-    ${mrow('palette', 'Customise', 'Accent colour, density, start screen', 'nav', 'data-s="customise"')}
+    ${mrow('pdf', 'Print or save as PDF', 'Your lists as a printable PDF', 'nav', 'data-s="pdf"')}
+  </div>
+  <div class="card">
     ${mrow('settings', 'Settings', 'Name, instrument, sorting, keys', 'nav', 'data-s="settings"')}
-    ${mrow('phone', 'Install on your phone', 'Add Repertoire to your home screen', 'nav', 'data-s="install"')}
+    ${mrow('palette', 'Customise', 'Accent colour, density, start screen', 'nav', 'data-s="customise"')}
+  </div>
+  <div class="card">
     ${mrow('help', 'Help', 'Sharing, iPhone links, backups and more', 'nav', 'data-s="help"')}
+    ${mrow('star', 'Take the tour', 'A quick look at what Repertoire does', 'startTour')}
+    ${mrow('phone', 'Install on your phone', 'Add Repertoire to your home screen', 'nav', 'data-s="install"')}
   </div>
   <p class="tiny" style="text-align:center">Everything is stored on this phone only.</p>
 </div>`;
 };
 
-SCREENS.friends = () => `<div class="scroll">
-  ${hdr('Friends', '<button class="btn small" data-act="nav" data-s="addfriend">Add friend</button>')}
-  <button class="row" data-act="nav" data-s="gig" style="padding:14px 16px;border-radius:16px;border:1px solid var(--chip);text-align:left"><span class="grow" style="display:flex;flex-direction:column;gap:2px"><span class="t">Plan a gig</span><span class="small">Pick who's playing and see the tunes you all know</span></span><span style="color:var(--dim)">${icon('chevron', 16)}</span></button>
-  ${S.friends.length ? '' : '<p class="p">No friends yet. Ask a bandmate to send you their Repertoire link (Menu › Share my lists), then tap it or paste it into Add friend.</p>'}
-  ${[...S.friends].sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
+function friendsList() {
+  const waiting = S.friends.filter((f) => !f.sentAt);
+  const card = (f) => {
     const k = f.tunes.filter((x) => x.list === 'known').length, h = f.tunes.filter((x) => x.list === 'half').length;
-    return `<button class="row" data-act="nav" data-s="friend" data-id="${esc(f.id)}" style="padding:14px;border-radius:16px;background:var(--surface);gap:14px;text-align:left">${avatar(f.name, colourFor(f.id))}<span class="grow" style="display:flex;flex-direction:column;gap:3px"><span class="t" style="font-size:16px">${esc(f.name)}</span><span class="small">${esc(f.inst)} · ${k} known · ${h} half</span><span class="tiny">Lists from ${ago(f.updated)}</span></span><span style="color:var(--dim)">${icon('chevron', 16)}</span></button>`;
-  }).join('')}
+    return `<button class="row" data-act="nav" data-s="friend" data-id="${esc(f.id)}" style="padding:14px;border-radius:16px;background:var(--surface);gap:14px;text-align:left">${avatar(f.name, colourFor(f.id))}<span class="grow" style="display:flex;flex-direction:column;gap:3px"><span class="t" style="font-size:16px">${esc(f.name)}</span><span class="small">${esc(f.inst)} · ${k} known · ${h} half</span><span class="tiny">Lists from ${ago(f.updated)}${f.sentAt ? '' : ' · hasn\'t got yours yet'}</span></span><span style="color:var(--dim)">${icon('chevron', 16)}</span></button>`;
+  };
+  return `
+  <div class="btns"><button class="btn" data-act="shareMine">${icon('share', 18)}Share my lists</button><button class="btn outline" data-act="nav" data-s="addfriend">${icon('plus', 18)}Add friend</button></div>
+  ${waiting.length ? `<div class="card pad" style="gap:10px"><span class="t">Send yours back</span><p class="small">These friends don't have your lists yet. Send them so you're friends both ways.</p>
+    ${waiting.map((f) => `<div class="row">${avatar(f.name, colourFor(f.id), 36)}<span class="grow t ellipsis">${esc(f.name)}</span><button class="btn small" data-act="sendTo" data-id="${esc(f.id)}">Send</button></div>`).join('')}</div>` : ''}
+  ${S.friends.length ? '' : '<p class="p">No friends yet. Tap <b>Share my lists</b> to send yours to a bandmate on WhatsApp, and ask them to send theirs. Tap their link (or paste it into <b>Add friend</b>) to save them here.</p>'}
+  ${[...S.friends].sort((a, b) => a.name.localeCompare(b.name)).map(card).join('')}`;
+}
+function gigPlanner() {
+  ui.gig = ui.gig.filter((id) => S.friends.some((f) => f.id === id));
+  const res = gigResult(ui.gig);
+  const chips = S.friends.map((f) => { const on = ui.gig.includes(f.id); return `<button class="pill ${on ? 'on' : ''}" style="min-height:38px;padding:0 14px;font-size:13px" aria-pressed="${on}" data-act="gigToggle" data-id="${esc(f.id)}">${on ? '✓ ' : ''}${esc(f.name.split(' ')[0])} · ${esc(f.inst.replace(/ \(.*\)/, ''))}</button>`; }).join('');
+  return `
+  <p class="p">Who's on the gig with you?</p>
+  ${S.friends.length ? `<div class="pills" style="gap:8px">${chips}</div>` : '<p class="p">Add some friends first, then come back here.</p>'}
+  ${S.friends.length && !ui.gig.length ? '<p class="empty" style="margin:8px 0">Choose at least one friend to compare repertoire.</p>' : ''}
+  ${ui.gig.length ? `
+    <h2>Everyone knows well · ${res.all.length}</h2>
+    <div class="card">${res.all.length ? res.all.map((x) => tuneRow(x, { sub: '' })).join('') : '<p class="small" style="padding:14px 0">No tunes in common yet.</p>'}</div>
+    <h2>Workable · ${res.work.length}</h2>
+    <div class="card">${res.work.length ? res.work.map((x) => tuneRow(x, { sub: x.who })).join('') : '<p class="small" style="padding:14px 0">Nothing else everyone can play.</p>'}</div>
+    <p class="tiny">${esc(keyNote())}. Friends' lists are as they last sent them.</p>
+    <button class="btn outline" data-act="pdfGig">${icon('pdf', 18)}Save gig list as PDF</button>` : ''}`;
+}
+SCREENS.friends = () => `<div class="scroll">
+  <h1 style="margin:0 4px">Friends</h1>
+  ${seg([['friends', `Friends${S.friends.length ? ' · ' + S.friends.length : ''}`], ['gig', 'Gig planner']], ui.friendsTab, 'friendsTab')}
+  ${ui.friendsTab === 'gig' ? gigPlanner() : friendsList()}
 </div>`;
 
 SCREENS.addfriend = () => `<div class="scroll">
@@ -505,27 +553,10 @@ SCREENS.friend = () => {
   <div class="row small" style="gap:8px"><span class="dot" style="background:var(--acc)"></span>Also on your Known or Half known list</div>
   <h2>Known · ${k.length}</h2><div class="card">${block(k)}</div>
   <h2>Half known · ${h.length}</h2><div class="card">${block(h)}</div>
+  ${f.sentAt ? `<p class="tiny">You sent them your lists ${ago(f.sentAt)}.</p>` : ''}
+  <button class="btn ${f.sentAt ? 'outline' : ''}" data-act="sendTo" data-id="${esc(f.id)}">${icon('share', 18)}${f.sentAt ? 'Send them your latest lists' : `Send ${esc(f.name.split(' ')[0])} your lists`}</button>
   <button class="btn outline" data-act="pdfFriend" data-id="${esc(f.id)}">${icon('pdf', 18)}Save as PDF</button>
   <button class="btn danger" data-act="removeFriend" data-id="${esc(f.id)}">Remove ${esc(f.name.split(' ')[0])}</button>
-</div>`;
-};
-
-SCREENS.gig = () => {
-  ui.gig = ui.gig.filter((id) => S.friends.some((f) => f.id === id));
-  const res = gigResult(ui.gig);
-  const chips = S.friends.map((f) => { const on = ui.gig.includes(f.id); return `<button class="pill ${on ? 'on' : ''}" style="min-height:38px;padding:0 14px;font-size:13px" aria-pressed="${on}" data-act="gigToggle" data-id="${esc(f.id)}">${on ? '✓ ' : ''}${esc(f.name.split(' ')[0])} · ${esc(f.inst.replace(/ \(.*\)/, ''))}</button>`; }).join('');
-  return `<div class="scroll">
-  ${hdr('Gig planner')}
-  <p class="p">Who's on the gig with you?</p>
-  ${S.friends.length ? `<div class="pills" style="gap:8px">${chips}</div>` : '<p class="p">Add some friends first (Friends › Add friend), then come back here.</p>'}
-  ${S.friends.length && !ui.gig.length ? '<p class="empty" style="margin:8px 0">Choose at least one friend to compare repertoire.</p>' : ''}
-  ${ui.gig.length ? `
-    <h2>Everyone knows well · ${res.all.length}</h2>
-    <div class="card">${res.all.length ? res.all.map((x) => tuneRow(x, { sub: '' })).join('') : '<p class="small" style="padding:14px 0">No tunes in common yet.</p>'}</div>
-    <h2>Workable · ${res.work.length}</h2>
-    <div class="card">${res.work.length ? res.work.map((x) => tuneRow(x, { sub: x.who })).join('') : '<p class="small" style="padding:14px 0">Nothing else everyone can play.</p>'}</div>
-    <p class="tiny">${esc(keyNote())}. Friends' lists are as they last sent them.</p>
-    <button class="btn outline" data-act="pdfGig">${icon('pdf', 18)}Save gig list as PDF</button>` : ''}
 </div>`;
 };
 
@@ -613,7 +644,9 @@ const faq = (q, a) => `<details class="card" style="padding:14px 16px"><summary 
 SCREENS.help = () => `<div class="scroll">
   ${hdr('Help')}
   ${faq('I tapped a friend\'s link on my iPhone and it opened in Safari', `<p>That's normal on iPhone: links from WhatsApp open in Safari, which keeps its data separately from the Repertoire app on your home screen.</p><p>1. In Safari, tap <b>Copy link</b> on the box that pops up (or long-press the link in WhatsApp and choose Copy).<br>2. Open Repertoire from your home screen.<br>3. Tap Menu › Friends › Add friend, then Paste and Add.</p>`)}
-  ${faq('How do I share my lists?', '<p>Menu › Share my lists. Send the link to a bandmate on WhatsApp. It includes your Known list and, unless you turn it off in Settings, your Half known list. Your Aspirational list is never shared.</p>')}
+  ${faq('How do I share my lists?', '<p>Open the <b>Friends</b> tab and tap <b>Share my lists</b>. Send the link to a bandmate on WhatsApp. It includes your Known list and, unless you turn it off in Settings, your Half known list. Your Aspirational list is never shared.</p>')}
+  ${faq('I added a friend. Do they have me too?', '<p>Not automatically. There\'s no server, so each phone only has what it\'s been sent. After you add someone, Repertoire asks you to send yours back. Friends who still need yours are listed at the top of the Friends tab with a Send button. If their link shows they already have you, it won\'t ask.</p>')}
+  ${faq('Where is the gig planner?', '<p>In the <b>Friends</b> tab: tap <b>Gig planner</b> at the top, then pick who\'s playing.</p>')}
   ${faq('A friend learned new tunes. How do I get their new list?', '<p>Ask them to send their link again. Opening it updates the same friend. They are never added twice. Each friend shows how old their lists are.</p>')}
   ${faq('How do I put Repertoire on my home screen?', '<p><b>iPhone:</b> open the link in Safari, tap Share, then Add to Home Screen.<br><b>Android:</b> in Chrome tap ⋮ then Install app.</p>')}
   ${faq('Will I lose my lists?', '<p>Lists are stored only on this phone. Make a backup now and then (Menu › Back up and restore) and keep the file somewhere safe. It restores everything on any phone.</p>')}
@@ -633,14 +666,57 @@ function renderBar() {
   if (ui.screen === 'welcome') { $('#barslot').innerHTML = ''; return; }
   const onLists = ui.screen === 'lists';
   const on = (i) => (onLists && ui.tab === i ? 'on' : '');
+  const friendScreens = ['friends', 'friend', 'addfriend', 'import'];
+  const onFriends = friendScreens.includes(ui.screen);
+  const waiting = S.friends.some((f) => !f.sentAt);
   $('#barslot').innerHTML = `<nav class="bar" aria-label="Main">
     <button class="${on(0)}" data-act="tab" data-i="0" aria-label="Half known list" aria-current="${!!on(0)}">${icon('half', 24)}Half known</button>
     <button class="bigwrap ${on(1)}" data-act="tab" data-i="1" aria-label="Known list" aria-current="${!!on(1)}"><span class="big">${icon('check', 28, 2.4)}</span>Known</button>
     <button class="${on(2)}" data-act="tab" data-i="2" aria-label="Aspirational list" aria-current="${!!on(2)}">${icon('star', 24)}Aspirational</button>
-    <button class="${onLists ? '' : 'on'}" data-act="nav" data-s="menu" aria-label="Menu">${icon('menu', 24)}Menu</button>
+    <button class="${onFriends ? 'on' : ''}" data-act="nav" data-s="friends" aria-label="Friends${waiting ? ', some need your lists' : ''}" style="position:relative">${icon('friends', 24)}Friends${waiting ? '<span class="badge" aria-hidden="true"></span>' : ''}</button>
+    <button class="${!onLists && !onFriends ? 'on' : ''}" data-act="nav" data-s="menu" aria-label="Menu">${icon('menu', 24)}Menu</button>
   </nav>`;
 }
+const TOUR = [
+  { ic: 'check', t: 'Your three lists', b: 'Keep tunes you <b>know</b>, <b>half know</b> and <b>want to learn</b>. Swipe left and right between them, or use the buttons at the bottom. Tap a tune to move it or see its key.' },
+  { ic: 'search', t: 'Explore the standards', b: `Tap <b>Add tune</b> to search ${LIB.length} tunes by title, composer, key or style, and add one to a list with a single tap. Anything missing can be added as a <b>custom tune</b>.` },
+  { ic: 'friends', t: 'Friends', b: 'In the <b>Friends</b> tab, tap <b>Share my lists</b> to send yours on WhatsApp. When a bandmate sends theirs, tap the link to add them, then send yours back so you have each other. Your Aspirational list stays private.' },
+  { ic: 'gig', t: 'Gig planner', b: 'Also in <b>Friends</b>: pick who\'s on the gig and see the tunes everyone knows well, plus the ones that are workable.' },
+  { ic: 'backup', t: 'Keep your lists safe', b: 'Your lists live only on this phone. In <b>Menu</b>, use <b>Back up and restore</b> now and then, and <b>Print or save as PDF</b> for a paper copy at gigs.' },
+];
+function tourSteps() {
+  const steps = [...TOUR];
+  if (IS_IOS && !isStandalone()) steps.push({ ic: 'phone', t: 'Put it on your home screen', b: 'In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Repertoire then opens like an app and works offline.' });
+  return steps;
+}
 function renderSheet() {
+  if (ui.tour !== null && ui.tour !== undefined && !ui.iosHelp) {
+    const steps = tourSteps(); const i = Math.min(ui.tour, steps.length - 1); const s = steps[i]; const last = i === steps.length - 1;
+    $('#sheetslot').innerHTML = `<div class="sheetwrap" style="justify-content:center"><div class="backdrop" style="background:rgba(5,6,9,.8)"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tourT" style="border-radius:24px;margin:16px;padding:28px 22px 22px;gap:16px">
+      <span class="tiny" style="text-align:center">${i + 1} of ${steps.length}</span>
+      <span style="align-self:center;width:72px;height:72px;border-radius:50%;background:var(--raised);color:var(--acc);display:flex;align-items:center;justify-content:center">${s.ic === 'logo' ? '' : icon(s.ic, 34, 2)}</span>
+      <h1 id="tourT" style="font-size:24px;text-align:center">${s.t}</h1>
+      <p style="color:var(--soft);font-size:15px;line-height:1.55;text-align:center">${s.b}</p>
+      <div class="dots" style="justify-content:center" aria-hidden="true">${steps.map((x, j) => `<span class="${j === i ? 'on' : ''}"></span>`).join('')}</div>
+      <button class="btn" data-act="tourNext">${last ? 'Get started' : 'Next'}</button>
+      ${last ? '' : '<button class="btn ghost" data-act="tourEnd">Skip</button>'}
+    </div></div>`;
+    $('#sheetslot .btn').focus();
+    return;
+  }
+  const sb = ui.sendBack ? S.friends.find((f) => f.id === ui.sendBack) : null;
+  if (sb) {
+    const first = esc(sb.name.split(' ')[0]);
+    $('#sheetslot').innerHTML = `<div class="sheetwrap"><button class="backdrop" data-act="sendBackLater" aria-label="Close"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sbT"><span class="grab"></span>
+      <div class="row">${avatar(sb.name, colourFor(sb.id), 44)}<span id="sbT" class="grow" style="font-size:21px;font-weight:700;line-height:1.2">${first} is added. Send yours back?</span></div>
+      <p class="p">${first} doesn't have your lists yet. Send them now so you're friends both ways and can both use the gig planner.</p>
+      <button class="btn" data-act="sendTo" data-id="${esc(sb.id)}">${icon('share', 18)}Send my lists to ${first}</button>
+      <button class="btn ghost" data-act="sendBackLater">Later</button>
+    </div></div>`;
+    return;
+  }
   if (ui.iosHelp && ui.importData) {
     const d = ui.importData;
     $('#sheetslot').innerHTML = `<div class="sheetwrap"><div class="backdrop"></div>
@@ -703,7 +779,11 @@ function applyPrefs() {
 // ---------------------------------------------------------------- actions
 const ACT = {
   back,
-  nav: (d) => { if (d.s === 'custom') ui.draft = null; go(d.s, { id: d.id }); },
+  nav: (d) => {
+    if (d.s === 'custom') ui.draft = null;
+    if (d.s === 'gig') { ui.friendsTab = 'gig'; go('friends'); return; }
+    go(d.s, { id: d.id });
+  },
   tab: (d) => {
     const i = Number(d.i);
     ui.tab = i;
@@ -717,7 +797,8 @@ const ACT = {
     const n = $('#wName').value.trim();
     if (!n) { toast('Enter your name first'); $('#wName').focus(); return; }
     S.me.name = n.slice(0, 80); save();
-    if (ui.importData) { go('lists'); go('import'); } else go('lists');
+    go('lists');
+    if (!S.tourDone) { ui.tour = 0; renderSheet(); } else if (ui.importData) go('import');
   },
   openTune: (d) => { ui.sheet = d.t; renderSheet(); },
   closeSheet: () => { ui.sheet = null; renderSheet(); },
@@ -752,7 +833,23 @@ const ACT = {
     if (!data) { toast('That doesn\'t look like a Repertoire link'); return; }
     ui.importData = data; ui.importCode = null; go('import');
   },
-  confirmImport: () => { if (addFriend(ui.importData)) { const id = ui.importData.id; ui.importData = null; go('menu'); go('friend', { id }); } },
+  confirmImport: () => {
+    const r = addFriend(ui.importData); if (!r) return;
+    ui.importData = null; ui.friendsTab = 'friends';
+    go('friends');
+    const first = r.f.name.split(' ')[0];
+    if (r.f.sentAt) toast(r.isNew ? `Added ${first}. They already have your lists.` : `Updated ${first}'s lists`);
+    else { ui.sendBack = r.f.id; renderSheet(); }
+  },
+  sendTo: (d) => sendTo(d.id),
+  sendBackLater: () => { ui.sendBack = null; renderSheet(); renderBar(); toast('You can send it later from the Friends tab'); },
+  friendsTab: (d) => { ui.friendsTab = d.v; render(); },
+  startTour: () => { ui.tour = 0; renderSheet(); },
+  tourNext: () => { const n = tourSteps().length; if (ui.tour + 1 >= n) ACT.tourEnd(); else { ui.tour++; renderSheet(); } },
+  tourEnd: () => {
+    ui.tour = null; S.tourDone = true; save(); renderSheet();
+    if (ui.importData && !ui.iosHelp) go('import');
+  },
   cancelImport: () => { ui.importData = null; go('lists'); },
   copyImport: () => copyText(APP_URL + '#add=' + (ui.importCode || ''), 'Link copied'),
   removeFriend: (d) => {
@@ -840,5 +937,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 // ---------------------------------------------------------------- start
 applyPrefs();
+if (S.me.name && !S.tourDone) ui.tour = 0;
 render();
 checkHash();

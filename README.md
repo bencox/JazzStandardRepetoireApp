@@ -33,7 +33,7 @@ The page needs a web address so people can open it and install it. Choose one of
 **Option B: GitHub Pages**
 1. Create a new public repository, e.g. `repertoire`, and upload every file in this folder.
 2. Go to Settings › Pages, choose "Deploy from a branch", pick `main` and `/ (root)`, then Save.
-3. After a minute it's live at `https://bencox.github.io/repertoire/`.
+3. After a minute it's live at `https://bencox.github.io/JazzStandardRepetoireApp/`.
 
 Then send the address to your bandmates. Each person opens it on their phone and adds it to the home screen:
 - **iPhone (Safari)**: Share › Add to Home Screen.

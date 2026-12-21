@@ -1,8 +1,8 @@
 // Service worker: lets Repertoire open offline and update itself.
 // When you change any file, bump VERSION so phones fetch the new copy.
-const VERSION = 'repertoire-1.0.1';
+const VERSION = 'repertoire-1.0.2';
 const FILES = ['./', './index.html', './app.js', './tunes.js', './jspdf.umd.min.js', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));

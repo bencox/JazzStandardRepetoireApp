@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 56 250 420">
+<g fill="none" stroke="#E3A857" stroke-linecap="round" stroke-linejoin="round">
+  <!-- crook: loops round like the top of a treble clef -->
+  <path d="M276 214 C 276 168, 318 140, 306 100 C 296 66, 250 64, 242 96 C 236 122, 262 136, 292 124" stroke-width="16"/>
+  <!-- body: the clef's stem -->
+  <path d="M276 214 L 272 290" stroke-width="28"/>
+  <path d="M272 290 L 266 352" stroke-width="40"/>
+  <!-- U-bend: the clef's lower loop -->
+  <path d="M266 352 C 264 420, 186 428, 176 368 L 174 334" stroke-width="44"/>
+  <!-- clef tail -->
+  <path d="M230 408 C 232 440, 222 462, 196 462" stroke-width="12"/>
+</g>
+<!-- bell with a gentle flare -->
+<path d="M152 338 C 152 304, 140 282, 120 262 L 226 262 C 206 282, 196 304, 196 338 Z" fill="#E3A857"/>
+<ellipse cx="173" cy="262" rx="54" ry="10" fill="#E3A857"/>
+<ellipse cx="173" cy="262" rx="42" ry="5" fill="#121318"/>
+<!-- mouthpiece with ligature, pointing to the player on the right -->
+<path d="M288 118 L 330 110 L 338 120 L 292 132 Z" fill="#E3A857"/>
+<rect x="302" y="112" width="6" height="16" transform="rotate(-12 305 120)" fill="#121318"/>
+<!-- key pads -->
+<g fill="#121318"><circle cx="276" cy="238" r="5.5"/><circle cx="274" cy="262" r="5.5"/><circle cx="270" cy="300" r="7"/><circle cx="268" cy="326" r="7"/></g>
+<circle cx="190" cy="452" r="16" fill="#E3A857"/>
+</svg>
