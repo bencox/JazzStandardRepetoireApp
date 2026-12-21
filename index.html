@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#121318">
 <meta name="description" content="Keep your jazz repertoire and compare it with your bandmates.">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/fraunces-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="icon-192.png">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -98,6 +99,35 @@ nav.bar .badge{position:absolute;top:6px;right:20px;width:9px;height:9px;border-
 #banner{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;z-index:50;max-width:536px;margin:0 auto;background:var(--text);color:var(--on);border-radius:14px;padding:10px 12px;align-items:center;gap:10px;font-size:14px;font-weight:600}
 #banner button{background:var(--on);color:var(--text);border-radius:10px;padding:8px 12px;font-weight:600}
 .qr{align-self:center}
+
+@font-face{font-family:'Fraunces';src:url(fonts/fraunces.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Fraunces';src:url(fonts/fraunces-italic.woff2) format('woff2');font-weight:100 900;font-style:italic;font-display:swap}
+:root{--display:'Fraunces',Georgia,'Times New Roman',serif}
+body{background:radial-gradient(900px 520px at 90% -8%,rgba(227,168,87,.10),transparent 62%),radial-gradient(700px 500px at -10% 110%,rgba(143,180,240,.06),transparent 60%),var(--bg)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:60;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+h1,.display{font-family:var(--display);font-style:italic;font-weight:600;letter-spacing:-.015em;font-variation-settings:'opsz' 144}
+.tt{font-family:var(--display);font-weight:500;font-size:17.5px;letter-spacing:-.005em;font-variation-settings:'opsz' 24}
+.def{font-family:var(--display);font-style:italic;font-size:15px;color:var(--soft)}
+h2{display:flex;align-items:center;gap:10px;font-size:11.5px;letter-spacing:.14em}
+h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--chip),transparent)}
+.lbl{font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 60%),var(--surface);border:1px solid rgba(255,255,255,.045);border-radius:20px}
+.card.pad{width:100%}
+.key{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-style:italic;font-weight:600;font-size:13.5px;color:var(--acc);
+  background:radial-gradient(circle,color-mix(in srgb,var(--acc) 20%,#16181E) 0 13px,#0D0E12 13.5px 14.5px,transparent 15px),repeating-radial-gradient(circle,#1C1E26 0 1.5px,#15171C 1.5px 3px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.card .key{background:radial-gradient(circle,color-mix(in srgb,var(--acc) 20%,#16181E) 0 13px,#0D0E12 13.5px 14.5px,transparent 15px),repeating-radial-gradient(circle,#23262F 0 1.5px,#1B1D24 1.5px 3px)}
+.keytext{font-family:var(--display);font-style:italic;font-weight:600;color:var(--acc);font-size:16px}
+.xrow{padding:13px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.staff{position:relative;height:25px;margin:2px 0}
+.staff i{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,rgba(243,239,230,.28),rgba(243,239,230,.06))}
+.staff i:nth-child(1){top:0}.staff i:nth-child(2){top:6px}.staff i:nth-child(3){top:12px}.staff i:nth-child(4){top:18px}.staff i:nth-child(5){top:24px}
+.staff .note{position:absolute;width:13px;height:9.5px;border-radius:50%;border:1.6px solid var(--muted);transform:rotate(-22deg);transition:background .2s,border-color .2s}
+.staff .note.on{background:var(--acc);border-color:var(--acc)}
+.empty{font-family:var(--display);font-style:italic;font-size:17px;color:var(--muted);border-color:rgba(255,255,255,.1)}
+nav.bar{background:rgba(23,25,31,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.wordmark{font-family:var(--display);font-style:italic;font-weight:600;letter-spacing:.12em;font-size:15px}
+.welcome .p{font-size:15.5px}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>

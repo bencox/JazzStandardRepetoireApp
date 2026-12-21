@@ -6,13 +6,24 @@ link on WhatsApp.
 
 ## What it does
 
-- Three lists: **Known**, **Half known** and **Aspirational**. Swipe between them, or use the bottom bar.
+- Three lists, swipe between them:
+  - **Known**: from memory, classic keys, no hesitation.
+  - **Half known**: studied and practised, still needs a lead sheet.
+  - **Aspirational**: in the works, studied but not yet gig-ready.
 - **Explore**: search 1,489 tunes by title, composer, key or style. Add **custom tunes** for anything missing.
 - Keys are transposed for your instrument (B♭, E♭ and F instruments).
 - **Share my lists** sends a link with your Known list and, if you allow it, your Half known list.
   Your Aspirational list is never shared.
 - **Friends**: tap a bandmate's link, or paste it in, to save their lists. Each person has a fixed ID, so the
   same friend can't be added twice; a newer link just updates their lists. Each friend shows how old their lists are.
+- **Groups**: an admin makes a group (a band) from their friends and posts its link in the WhatsApp
+  group. One tap gives each member everyone's Known and Half known lists. Members post their own link in
+  the group when their lists change; older links never overwrite newer lists.
+- **Joining is by consent**: invited members' lists are only shared once they join (they tap the group
+  link, join, and post their own link in the WhatsApp group).
+- **My key**: set your own key for any tune; your band sees it in comparisons.
+- **Set lists**: from a group or the gig planner, build an ordered set and share it as text or PDF.
+- **Learn next**: tunes everyone else in the group knows that you don't yet.
 - **Gig planner**: pick who's playing to see the tunes everyone knows well, and the workable ones.
 - **Print or save as PDF**: an A4 list with name, composer, key and a tick box. Works for your own lists,
   a friend's lists or a gig list.
